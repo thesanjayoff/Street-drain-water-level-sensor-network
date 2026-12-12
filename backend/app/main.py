@@ -11,7 +11,7 @@ from typing import Any
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -20,6 +20,11 @@ from backend.app.analytics.rain_and_calibration import (
     compute_site_analytics,
     fetch_open_meteo_context,
     submit_calibration_observation,
+)
+from backend.app.api.open_data import (
+    build_public_geojson,
+    build_public_sites_json,
+    build_site_readings_csv,
 )
 from backend.app.config import (
     APP_NAME,
@@ -34,6 +39,11 @@ from backend.app.config import (
     settings,
 )
 from backend.app.ingest.service import IngestionService, verify_ingest_signature
+from backend.app.integrations.handoff import (
+    build_flood_risk_validation_feed,
+    build_ward_office_export,
+    generate_civic_report_draft,
+)
 from backend.app.processing.measurement import MeasurementProcessor, summarize_site_health
 from backend.app.security.auth import (
     AuthError,
@@ -362,6 +372,72 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         hours = int(request.query_params.get("hours", "24"))
         return JSONResponse(alert_engine.build_digest(hours=hours))
 
+    async def public_sites_api(request: Request) -> JSONResponse:
+        if not public_limiter.allow(_client_key(request)):
+            return JSONResponse({"error": "Public API rate limit exceeded"}, status_code=429)
+        return JSONResponse(build_public_sites_json(store))
+
+    async def public_geojson_api(request: Request) -> JSONResponse:
+        if not public_limiter.allow(_client_key(request)):
+            return JSONResponse({"error": "Public API rate limit exceeded"}, status_code=429)
+        return JSONResponse(build_public_geojson(store))
+
+    async def public_csv_api(request: Request) -> PlainTextResponse | JSONResponse:
+        if not public_limiter.allow(_client_key(request)):
+            return JSONResponse({"error": "Public API rate limit exceeded"}, status_code=429)
+        site_id = request.path_params["site_id"]
+        if not store.get_site(site_id):
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        csv_text = build_site_readings_csv(store, site_id)
+        return PlainTextResponse(csv_text, media_type="text/csv")
+
+    async def public_events_api(request: Request) -> JSONResponse:
+        if not public_limiter.allow(_client_key(request)):
+            return JSONResponse({"error": "Public API rate limit exceeded"}, status_code=429)
+        return JSONResponse({"license": OPEN_DATA_LICENSE, "events": store.list_events(limit=100)})
+
+    async def public_docs_api(request: Request) -> JSONResponse:
+        return JSONResponse(
+            {
+                "app_name": APP_NAME,
+                "license": OPEN_DATA_LICENSE,
+                "license_url": OPEN_DATA_LICENSE_URL,
+                "rate_limit_per_min": settings.public_rate_limit_per_min,
+                "endpoints": [
+                    "/api/v1/public/sites",
+                    "/api/v1/public/sites.geojson",
+                    "/api/v1/public/sites/{site_id}/readings.csv",
+                    "/api/v1/public/events",
+                    "/api/v1/integrations/flood-risk-map/feed",
+                ],
+            }
+        )
+
+    async def flood_risk_feed_api(request: Request) -> JSONResponse:
+        if not public_limiter.allow(_client_key(request)):
+            return JSONResponse({"error": "Rate limit exceeded"}, status_code=429)
+        return JSONResponse(build_flood_risk_validation_feed(store))
+
+    async def civic_draft_api(request: Request) -> JSONResponse:
+        try:
+            require_role(request, "volunteer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
+        site_id = request.path_params["site_id"]
+        if not store.get_site(site_id):
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        return JSONResponse(generate_civic_report_draft(store, site_id))
+
+    async def ward_export_api(request: Request) -> JSONResponse:
+        try:
+            require_role(request, "volunteer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
+        site_id = request.path_params["site_id"]
+        if not store.get_site(site_id):
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        return JSONResponse(build_ward_office_export(store, site_id))
+
     async def root_redirect(request: Request) -> FileResponse | RedirectResponse:
         index = DASHBOARD_DIR / "index.html"
         if index.exists():
@@ -388,6 +464,14 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         Route("/api/v1/sites/{site_id}/analytics", site_analytics_api, methods=["GET"]),
         Route("/api/v1/sites/{site_id}/rain-context", rain_context_api, methods=["GET"]),
         Route("/api/v1/analytics/compare", compare_analytics_api, methods=["GET"]),
+        Route("/api/v1/public/sites", public_sites_api, methods=["GET"]),
+        Route("/api/v1/public/sites.geojson", public_geojson_api, methods=["GET"]),
+        Route("/api/v1/public/sites/{site_id}/readings.csv", public_csv_api, methods=["GET"]),
+        Route("/api/v1/public/events", public_events_api, methods=["GET"]),
+        Route("/api/v1/public/docs", public_docs_api, methods=["GET"]),
+        Route("/api/v1/integrations/flood-risk-map/feed", flood_risk_feed_api, methods=["GET"]),
+        Route("/api/v1/sites/{site_id}/civic-report-draft", civic_draft_api, methods=["GET"]),
+        Route("/api/v1/sites/{site_id}/ward-export", ward_export_api, methods=["GET"]),
     ]
     if DASHBOARD_DIR.exists():
         routes.append(Mount("/dashboard", app=StaticFiles(directory=str(DASHBOARD_DIR)), name="dashboard"))
