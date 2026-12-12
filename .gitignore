@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Database & local runtime
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+
+# Environment & secrets (never commit keys!)
+.env
+.env.*
+!.env.example
+firmware/include/secrets.h
+*.pem
+*.key
+
+# PlatformIO / C++ build artifacts
+.pio/
+*.exe
+*.out
+*.o
+
+# Node
+node_modules/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# AI tooling directories (explicitly excluded)
+.claude/
+.gemini/
+.cursor/
+.agents/
