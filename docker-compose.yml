@@ -1,0 +1,41 @@
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_DB: neermattam
+      POSTGRES_USER: neermattam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ts_data:/var/lib/postgresql/data
+      - ./migrations/timescaledb_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+
+  neermattam-backend:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: >
+      sh -c "pip install -e . && uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      NEERMATTAM_APP_NAME: ${NEERMATTAM_APP_NAME:-Neermattam}
+      NEERMATTAM_DB_PATH: /app/data/neermattam.db
+      NEERMATTAM_INGEST_SECRET: ${NEERMATTAM_INGEST_SECRET:-dev-ingest-secret-change-me}
+      NEERMATTAM_JWT_SECRET: ${NEERMATTAM_JWT_SECRET:-dev-jwt-secret-change-me}
+      NEERMATTAM_DOWNLINK_SECRET: ${NEERMATTAM_DOWNLINK_SECRET:-dev-downlink-secret-change-me}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - mosquitto
+
+volumes:
+  ts_data:
+  mosquitto_data:
