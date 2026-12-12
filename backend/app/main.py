@@ -15,6 +15,11 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from backend.app.analytics.rain_and_calibration import (
+    compute_site_analytics,
+    fetch_open_meteo_context,
+    submit_calibration_observation,
+)
 from backend.app.config import (
     APP_NAME,
     APP_NAME_TA,
@@ -232,6 +237,42 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         store.set_site_alerts_suspended(site_id, suspended, actor, "maintainer", reason)
         return JSONResponse({"site_id": site_id, "alerts_suspended": suspended})
 
+    async def calibrate_site_api(request: Request) -> JSONResponse:
+        site_id = request.path_params["site_id"]
+        site = store.get_site(site_id)
+        if not site:
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        body = await request.json()
+        res = submit_calibration_observation(
+            store=store,
+            site_id=site_id,
+            observer=str(body.get("observer", "volunteer")),
+            manual_level_mm=float(body["manual_level_mm"]),
+            sensor_level_mm=float(body["sensor_level_mm"]),
+            mounting_height_mm=int(body.get("mounting_height_mm", site["mounting_height_mm"])),
+            photo_ref=str(body.get("photo_ref", "")),
+            notes=str(body.get("notes", "")),
+            apply_offset=bool(body.get("apply_offset", False)),
+        )
+        return JSONResponse(res)
+
+    async def site_analytics_api(request: Request) -> JSONResponse:
+        site_id = request.path_params["site_id"]
+        if not store.get_site(site_id):
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        return JSONResponse(compute_site_analytics(store, site_id))
+
+    async def compare_analytics_api(request: Request) -> JSONResponse:
+        items = [compute_site_analytics(store, s["site_id"]) for s in store.list_sites()]
+        return JSONResponse({"sites": items})
+
+    async def rain_context_api(request: Request) -> JSONResponse:
+        site_id = request.path_params["site_id"]
+        site = store.get_site(site_id)
+        if not site:
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        return JSONResponse(fetch_open_meteo_context(site["public_lat"], site["public_lon"]))
+
     async def root_redirect(request: Request) -> FileResponse | RedirectResponse:
         index = DASHBOARD_DIR / "index.html"
         if index.exists():
@@ -249,6 +290,10 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         Route("/api/v1/alerts/{alert_id}/ack", ack_alert_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/maintenance", add_maintenance_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/suspend-alerts", suspend_alerts_api, methods=["POST"]),
+        Route("/api/v1/sites/{site_id}/calibrate", calibrate_site_api, methods=["POST"]),
+        Route("/api/v1/sites/{site_id}/analytics", site_analytics_api, methods=["GET"]),
+        Route("/api/v1/sites/{site_id}/rain-context", rain_context_api, methods=["GET"]),
+        Route("/api/v1/analytics/compare", compare_analytics_api, methods=["GET"]),
     ]
     if DASHBOARD_DIR.exists():
         routes.append(Mount("/dashboard", app=StaticFiles(directory=str(DASHBOARD_DIR)), name="dashboard"))
