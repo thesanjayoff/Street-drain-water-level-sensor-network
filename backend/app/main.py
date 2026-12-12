@@ -15,6 +15,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from backend.app.alerts.engine import AlertEngine
 from backend.app.analytics.rain_and_calibration import (
     compute_site_analytics,
     fetch_open_meteo_context,
@@ -100,7 +101,8 @@ def build_site_summary(store: TimeSeriesStore, site: dict[str, Any], include_exa
 def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Starlette:
     store = TimeSeriesStore(db_path or settings.db_path)
     processor = MeasurementProcessor(store)
-    ingest_service = IngestionService(store, processor=processor)
+    alert_engine = AlertEngine(store)
+    ingest_service = IngestionService(store, processor=processor, alert_engine=alert_engine)
 
     should_seed = settings.seed_demo_on_startup if seed_demo is None else seed_demo
     if should_seed:
@@ -273,6 +275,21 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
             return JSONResponse({"error": "Site not found"}, status_code=404)
         return JSONResponse(fetch_open_meteo_context(site["public_lat"], site["public_lon"]))
 
+    async def confirm_alert_api(request: Request) -> JSONResponse:
+        alert_id = request.path_params["alert_id"]
+        body = await request.json()
+        actor = str(body.get("actor", "volunteer"))
+        return JSONResponse(alert_engine.confirm_and_release_alert(alert_id, actor))
+
+    async def watchdog_api(request: Request) -> JSONResponse:
+        rain = request.query_params.get("rain", "false").lower() == "true"
+        generated = alert_engine.evaluate_watchdog(rain_active_nearby=rain)
+        return JSONResponse({"generated_count": len(generated), "alerts": generated})
+
+    async def digest_api(request: Request) -> JSONResponse:
+        hours = int(request.query_params.get("hours", "24"))
+        return JSONResponse(alert_engine.build_digest(hours=hours))
+
     async def root_redirect(request: Request) -> FileResponse | RedirectResponse:
         index = DASHBOARD_DIR / "index.html"
         if index.exists():
@@ -287,7 +304,10 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         Route("/api/v1/sites", list_sites_api, methods=["GET"]),
         Route("/api/v1/sites/{site_id}", get_site_detail, methods=["GET"]),
         Route("/api/v1/alerts", list_alerts_api, methods=["GET"]),
+        Route("/api/v1/alerts/watchdog", watchdog_api, methods=["POST"]),
+        Route("/api/v1/alerts/digest", digest_api, methods=["GET"]),
         Route("/api/v1/alerts/{alert_id}/ack", ack_alert_api, methods=["POST"]),
+        Route("/api/v1/alerts/{alert_id}/confirm", confirm_alert_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/maintenance", add_maintenance_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/suspend-alerts", suspend_alerts_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/calibrate", calibrate_site_api, methods=["POST"]),
@@ -302,6 +322,7 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
     app.state.store = store
     app.state.ingest_service = ingest_service
+    app.state.alert_engine = alert_engine
     return app
 
 
