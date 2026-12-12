@@ -15,6 +15,7 @@ from typing import Any
 
 from backend.app.config import settings
 from backend.app.payload.codec import QualityFlag, UplinkPayload, decode_uplink
+from backend.app.security.auth import check_cross_site_tamper_anomaly
 from backend.app.storage.timeseries import TimeSeriesStore, iso_utc, parse_iso
 
 
@@ -162,6 +163,10 @@ class IngestionService:
             )
         else:
             reading = self._basic_reading(site, device, decoded, measurement_ts, rssi, snr, delayed_replay, spoof_suspect)
+
+        if not spoof_suspect and check_cross_site_tamper_anomaly(self.store, site, reading):
+            reading["quality_flag"] = "suspect"
+            reading["confidence"] = min(float(reading["confidence"]), 0.45)
 
         self.store.insert_reading(reading)
         if not spoof_suspect:

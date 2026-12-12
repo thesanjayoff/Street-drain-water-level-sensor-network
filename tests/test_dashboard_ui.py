@@ -37,11 +37,17 @@ def test_dashboard_served_and_volunteer_actions_work(tmp_path):
     alerts = alerts_res.json()["alerts"]
     assert len(alerts) >= 1
 
+    # Sign in as volunteer
+    login = client.post("/api/v1/auth/login", json={"username": "volunteer", "password": "neermattam-vol-dev"})
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
     # Acknowledge an alert
     target_alert = alerts[0]
     ack_res = client.post(
         f"/api/v1/alerts/{target_alert['alert_id']}/ack",
-        json={"site_id": target_alert["site_id"], "actor": "Volunteer-Test", "ack_type": "aware"},
+        json={"site_id": target_alert["site_id"], "ack_type": "aware"},
+        headers=headers,
     )
     assert ack_res.status_code == 200
 
@@ -49,6 +55,7 @@ def test_dashboard_served_and_volunteer_actions_work(tmp_path):
     maint_res = client.post(
         "/api/v1/sites/site-01/maintenance",
         json={"performed_by": "Volunteer-Test", "action_type": "cleaning_sensor_face", "notes": "Cleared cobwebs"},
+        headers=headers,
     )
     assert maint_res.status_code == 200
     assert maint_res.json()["status"] == "logged"

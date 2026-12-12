@@ -4,12 +4,20 @@ const state = {
   translations: {},
   sites: [],
   alerts: [],
+  authToken: "",
+  authRole: "",
   map: null,
   markers: [],
   selectedWard: "all",
   selectedStatus: "all",
   selectedStructure: "all",
 };
+
+function authHeaders(extra = {}) {
+  const h = { ...extra };
+  if (state.authToken) h.Authorization = `Bearer ${state.authToken}`;
+  return h;
+}
 
 const STATE_COLORS = {
   normal: "#1b8a5a",
@@ -401,8 +409,8 @@ function renderVolunteerConsole() {
     btn.addEventListener("click", async () => {
       await fetch(`/api/v1/alerts/${encodeURIComponent(btn.dataset.id)}/ack`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ site_id: btn.dataset.site, actor: "Volunteer-Console", ack_type: btn.dataset.type }),
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ site_id: btn.dataset.site, ack_type: btn.dataset.type }),
       });
       await refreshData();
     });
@@ -427,7 +435,7 @@ function renderVolunteerConsole() {
       const next = btn.dataset.suspended !== "1";
       await fetch(`/api/v1/sites/${encodeURIComponent(btn.dataset.site)}/suspend-alerts`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ suspended: next, reason: "Volunteer console toggle" }),
       });
       await refreshData();
@@ -499,6 +507,26 @@ async function boot() {
   document.getElementById("close-site-dialog").addEventListener("click", () => document.getElementById("site-dialog").close());
   document.getElementById("close-emergency-dialog").addEventListener("click", () => document.getElementById("emergency-dialog").close());
 
+  document.getElementById("auth-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("auth-user").value,
+        password: document.getElementById("auth-pass").value,
+      }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      state.authToken = d.access_token;
+      state.authRole = d.role;
+      document.getElementById("auth-status").textContent = `Signed in as ${d.actor} (${d.role})`;
+    } else {
+      document.getElementById("auth-status").textContent = "Sign in failed";
+    }
+  });
+
   document.getElementById("maintenance-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const siteId = document.getElementById("maint-site").value;
@@ -509,10 +537,10 @@ async function boot() {
     };
     const res = await fetch(`/api/v1/sites/${encodeURIComponent(siteId)}/maintenance`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
-    document.getElementById("maint-status").textContent = res.ok ? "Maintenance logged." : "Failed to log maintenance.";
+    document.getElementById("maint-status").textContent = res.ok ? "Maintenance logged." : "Sign in as volunteer/maintainer first.";
     if (res.ok) {
       e.target.reset();
       await refreshData();

@@ -35,6 +35,13 @@ from backend.app.config import (
 )
 from backend.app.ingest.service import IngestionService, verify_ingest_signature
 from backend.app.processing.measurement import MeasurementProcessor, summarize_site_health
+from backend.app.security.auth import (
+    AuthError,
+    SlidingWindowRateLimiter,
+    issue_access_token,
+    require_role,
+    verify_login_credentials,
+)
 from backend.app.seed.demo_data import seed_demo_data
 from backend.app.storage.timeseries import TimeSeriesStore, iso_utc, parse_iso
 
@@ -103,6 +110,11 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
     processor = MeasurementProcessor(store)
     alert_engine = AlertEngine(store)
     ingest_service = IngestionService(store, processor=processor, alert_engine=alert_engine)
+    public_limiter = SlidingWindowRateLimiter(max_requests=settings.public_rate_limit_per_min, window_seconds=60)
+    ingest_limiter = SlidingWindowRateLimiter(max_requests=300, window_seconds=60)
+
+    def _client_key(request: Request) -> str:
+        return request.client.host if request.client else "local"
 
     should_seed = settings.seed_demo_on_startup if seed_demo is None else seed_demo
     if should_seed:
@@ -143,7 +155,19 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
             }
         )
 
+    async def auth_login_api(request: Request) -> JSONResponse:
+        body = await request.json()
+        username = str(body.get("username", ""))
+        password = str(body.get("password", ""))
+        role = verify_login_credentials(username, password)
+        if not role:
+            return JSONResponse({"error": "Invalid credentials"}, status_code=401)
+        token = issue_access_token(username, role)
+        return JSONResponse({"access_token": token, "token_type": "bearer", "role": role, "actor": username})
+
     async def ingest_endpoint(request: Request) -> JSONResponse:
+        if not ingest_limiter.allow(_client_key(request)):
+            return JSONResponse({"error": "Ingestion rate limit exceeded"}, status_code=429)
         source = request.path_params.get("source", "auto")
         body = await request.body()
         sig = request.headers.get("X-Neermattam-Signature")
@@ -202,16 +226,24 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         return JSONResponse({"alerts": store.list_alerts(site_id=site_id, limit=50)})
 
     async def ack_alert_api(request: Request) -> JSONResponse:
+        try:
+            ctx = require_role(request, "volunteer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
         alert_id = request.path_params["alert_id"]
         body = await request.json()
         site_id = str(body.get("site_id", ""))
-        actor = str(body.get("actor", "volunteer"))
         ack_type = str(body.get("ack_type", "aware"))
         note = str(body.get("note", ""))
-        store.acknowledge_alert(alert_id, site_id, actor, ack_type, note)
+        store.acknowledge_alert(alert_id, site_id, ctx.actor, ack_type, note)
+        store.append_audit(ctx.actor, ctx.role, "ack_alert", alert_id, {"site_id": site_id, "ack_type": ack_type})
         return JSONResponse({"status": "acknowledged", "alert_id": alert_id})
 
     async def add_maintenance_api(request: Request) -> JSONResponse:
+        try:
+            ctx = require_role(request, "volunteer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
         site_id = request.path_params["site_id"]
         if not store.get_site(site_id):
             return JSONResponse({"error": "Site not found"}, status_code=404)
@@ -220,41 +252,75 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
             {
                 "ts": iso_utc(datetime.now(timezone.utc)),
                 "site_id": site_id,
-                "performed_by": str(body.get("performed_by", "volunteer")),
+                "performed_by": str(body.get("performed_by", ctx.actor)),
                 "action_type": str(body.get("action_type", "inspection")),
                 "notes": str(body.get("notes", "")),
                 "next_due_at": body.get("next_due_at"),
             }
         )
+        store.append_audit(ctx.actor, ctx.role, "log_maintenance", site_id, {"log_id": log_id})
         return JSONResponse({"status": "logged", "id": log_id})
 
     async def suspend_alerts_api(request: Request) -> JSONResponse:
+        try:
+            ctx = require_role(request, "maintainer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
         site_id = request.path_params["site_id"]
         if not store.get_site(site_id):
             return JSONResponse({"error": "Site not found"}, status_code=404)
         body = await request.json()
         suspended = bool(body.get("suspended", True))
         reason = str(body.get("reason", "manual toggle"))
-        actor = str(body.get("actor", "maintainer"))
-        store.set_site_alerts_suspended(site_id, suspended, actor, "maintainer", reason)
+        store.set_site_alerts_suspended(site_id, suspended, ctx.actor, ctx.role, reason)
         return JSONResponse({"site_id": site_id, "alerts_suspended": suspended})
 
-    async def calibrate_site_api(request: Request) -> JSONResponse:
+    async def update_thresholds_api(request: Request) -> JSONResponse:
+        try:
+            ctx = require_role(request, "admin")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
         site_id = request.path_params["site_id"]
         site = store.get_site(site_id)
         if not site:
             return JSONResponse({"error": "Site not found"}, status_code=404)
         body = await request.json()
+        watch = int(body.get("watch_threshold_mm", site["watch_threshold_mm"]))
+        high = int(body.get("high_threshold_mm", site["high_threshold_mm"]))
+        overflow = int(body.get("overflow_threshold_mm", site["overflow_threshold_mm"]))
+        if not (0 < watch < high <= overflow):
+            return JSONResponse({"error": "Invalid threshold ordering"}, status_code=400)
+        updated = dict(site)
+        updated["watch_threshold_mm"] = watch
+        updated["high_threshold_mm"] = high
+        updated["overflow_threshold_mm"] = overflow
+        store.upsert_site(updated)
+        store.append_audit(ctx.actor, ctx.role, "update_thresholds", site_id, {"watch": watch, "high": high, "overflow": overflow})
+        return JSONResponse({"site_id": site_id, "thresholds_mm": {"watch": watch, "high": high, "overflow": overflow}})
+
+    async def calibrate_site_api(request: Request) -> JSONResponse:
+        try:
+            ctx = require_role(request, "volunteer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
+        site_id = request.path_params["site_id"]
+        site = store.get_site(site_id)
+        if not site:
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        body = await request.json()
+        apply_offset = bool(body.get("apply_offset", False))
+        if apply_offset and ctx.role not in ("maintainer", "admin"):
+            return JSONResponse({"error": "Applying calibration offset requires maintainer or admin role"}, status_code=403)
         res = submit_calibration_observation(
             store=store,
             site_id=site_id,
-            observer=str(body.get("observer", "volunteer")),
+            observer=str(body.get("observer", ctx.actor)),
             manual_level_mm=float(body["manual_level_mm"]),
             sensor_level_mm=float(body["sensor_level_mm"]),
             mounting_height_mm=int(body.get("mounting_height_mm", site["mounting_height_mm"])),
             photo_ref=str(body.get("photo_ref", "")),
             notes=str(body.get("notes", "")),
-            apply_offset=bool(body.get("apply_offset", False)),
+            apply_offset=apply_offset,
         )
         return JSONResponse(res)
 
@@ -276,12 +342,18 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         return JSONResponse(fetch_open_meteo_context(site["public_lat"], site["public_lon"]))
 
     async def confirm_alert_api(request: Request) -> JSONResponse:
+        try:
+            ctx = require_role(request, "volunteer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
         alert_id = request.path_params["alert_id"]
-        body = await request.json()
-        actor = str(body.get("actor", "volunteer"))
-        return JSONResponse(alert_engine.confirm_and_release_alert(alert_id, actor))
+        return JSONResponse(alert_engine.confirm_and_release_alert(alert_id, ctx.actor))
 
     async def watchdog_api(request: Request) -> JSONResponse:
+        try:
+            require_role(request, "maintainer")
+        except AuthError as err:
+            return JSONResponse({"error": err.detail}, status_code=err.status_code)
         rain = request.query_params.get("rain", "false").lower() == "true"
         generated = alert_engine.evaluate_watchdog(rain_active_nearby=rain)
         return JSONResponse({"generated_count": len(generated), "alerts": generated})
@@ -299,6 +371,7 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
     routes: list[Any] = [
         Route("/", root_redirect, methods=["GET"]),
         Route("/health", health, methods=["GET"]),
+        Route("/api/v1/auth/login", auth_login_api, methods=["POST"]),
         Route("/api/v1/config", get_config, methods=["GET"]),
         Route("/api/v1/ingest/{source}", ingest_endpoint, methods=["POST"]),
         Route("/api/v1/sites", list_sites_api, methods=["GET"]),
@@ -310,6 +383,7 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
         Route("/api/v1/alerts/{alert_id}/confirm", confirm_alert_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/maintenance", add_maintenance_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/suspend-alerts", suspend_alerts_api, methods=["POST"]),
+        Route("/api/v1/sites/{site_id}/thresholds", update_thresholds_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/calibrate", calibrate_site_api, methods=["POST"]),
         Route("/api/v1/sites/{site_id}/analytics", site_analytics_api, methods=["GET"]),
         Route("/api/v1/sites/{site_id}/rain-context", rain_context_api, methods=["GET"]),

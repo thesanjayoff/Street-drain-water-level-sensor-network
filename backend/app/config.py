@@ -101,7 +101,7 @@ class Settings:
     app_name_ta: str = APP_NAME_TA
     db_path: str = os.getenv("NEERMATTAM_DB_PATH", "data/neermattam.db")
     ingest_secret: str = os.getenv("NEERMATTAM_INGEST_SECRET", "dev-ingest-secret-change-me")
-    jwt_secret: str = os.getenv("NEERMATTAM_JWT_SECRET", "dev-jwt-secret-change-me")
+    jwt_secret: str = os.getenv("NEERMATTAM_JWT_SECRET", "dev-jwt-secret-change-me-at-least-32-bytes")
     downlink_hmac_secret: str = os.getenv("NEERMATTAM_DOWNLINK_SECRET", "dev-downlink-secret-change-me")
     stale_after_minutes: int = int(os.getenv("NEERMATTAM_STALE_MINUTES", "45"))
     alert_cooldown_minutes: int = int(os.getenv("NEERMATTAM_ALERT_COOLDOWN_MINUTES", "30"))
