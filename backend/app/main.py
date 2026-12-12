@@ -11,8 +11,9 @@ from typing import Any
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
-from starlette.routing import Route
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from backend.app.config import (
     APP_NAME,
@@ -29,7 +30,9 @@ from backend.app.config import (
 from backend.app.ingest.service import IngestionService, verify_ingest_signature
 from backend.app.processing.measurement import MeasurementProcessor, summarize_site_health
 from backend.app.seed.demo_data import seed_demo_data
-from backend.app.storage.timeseries import TimeSeriesStore, parse_iso
+from backend.app.storage.timeseries import TimeSeriesStore, iso_utc, parse_iso
+
+DASHBOARD_DIR = Path(__file__).resolve().parents[2] / "dashboard"
 
 
 def build_site_summary(store: TimeSeriesStore, site: dict[str, Any], include_exact: bool = False, now: datetime | None = None) -> dict[str, Any]:
@@ -187,13 +190,68 @@ def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Sta
             }
         )
 
-    routes = [
+    async def list_alerts_api(request: Request) -> JSONResponse:
+        site_id = request.query_params.get("site_id")
+        return JSONResponse({"alerts": store.list_alerts(site_id=site_id, limit=50)})
+
+    async def ack_alert_api(request: Request) -> JSONResponse:
+        alert_id = request.path_params["alert_id"]
+        body = await request.json()
+        site_id = str(body.get("site_id", ""))
+        actor = str(body.get("actor", "volunteer"))
+        ack_type = str(body.get("ack_type", "aware"))
+        note = str(body.get("note", ""))
+        store.acknowledge_alert(alert_id, site_id, actor, ack_type, note)
+        return JSONResponse({"status": "acknowledged", "alert_id": alert_id})
+
+    async def add_maintenance_api(request: Request) -> JSONResponse:
+        site_id = request.path_params["site_id"]
+        if not store.get_site(site_id):
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        body = await request.json()
+        log_id = store.add_maintenance_log(
+            {
+                "ts": iso_utc(datetime.now(timezone.utc)),
+                "site_id": site_id,
+                "performed_by": str(body.get("performed_by", "volunteer")),
+                "action_type": str(body.get("action_type", "inspection")),
+                "notes": str(body.get("notes", "")),
+                "next_due_at": body.get("next_due_at"),
+            }
+        )
+        return JSONResponse({"status": "logged", "id": log_id})
+
+    async def suspend_alerts_api(request: Request) -> JSONResponse:
+        site_id = request.path_params["site_id"]
+        if not store.get_site(site_id):
+            return JSONResponse({"error": "Site not found"}, status_code=404)
+        body = await request.json()
+        suspended = bool(body.get("suspended", True))
+        reason = str(body.get("reason", "manual toggle"))
+        actor = str(body.get("actor", "maintainer"))
+        store.set_site_alerts_suspended(site_id, suspended, actor, "maintainer", reason)
+        return JSONResponse({"site_id": site_id, "alerts_suspended": suspended})
+
+    async def root_redirect(request: Request) -> FileResponse | RedirectResponse:
+        index = DASHBOARD_DIR / "index.html"
+        if index.exists():
+            return FileResponse(index)
+        return RedirectResponse("/api/v1/sites")
+
+    routes: list[Any] = [
+        Route("/", root_redirect, methods=["GET"]),
         Route("/health", health, methods=["GET"]),
         Route("/api/v1/config", get_config, methods=["GET"]),
         Route("/api/v1/ingest/{source}", ingest_endpoint, methods=["POST"]),
         Route("/api/v1/sites", list_sites_api, methods=["GET"]),
         Route("/api/v1/sites/{site_id}", get_site_detail, methods=["GET"]),
+        Route("/api/v1/alerts", list_alerts_api, methods=["GET"]),
+        Route("/api/v1/alerts/{alert_id}/ack", ack_alert_api, methods=["POST"]),
+        Route("/api/v1/sites/{site_id}/maintenance", add_maintenance_api, methods=["POST"]),
+        Route("/api/v1/sites/{site_id}/suspend-alerts", suspend_alerts_api, methods=["POST"]),
     ]
+    if DASHBOARD_DIR.exists():
+        routes.append(Mount("/dashboard", app=StaticFiles(directory=str(DASHBOARD_DIR)), name="dashboard"))
 
     app = Starlette(routes=routes, lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])

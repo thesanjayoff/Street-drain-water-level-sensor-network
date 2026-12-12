@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neermattam — Community Street-Drain Advisory</title>
+  <meta name="description" content="Community street-drain water-level monitoring advisory dashboard. No ads, no tracking.">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="/dashboard/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="top-bar">
+    <div class="brand-group">
+      <span class="brand-mark" aria-hidden="true">〰️</span>
+      <div>
+        <h1 id="app-brand-name" class="brand-title">Neermattam</h1>
+        <p id="app-tagline" class="brand-sub"></p>
+      </div>
+    </div>
+
+    <nav aria-label="Primary" class="main-nav">
+      <button type="button" class="nav-btn active" data-view="map" data-i18n="navMap">Map</button>
+      <button type="button" class="nav-btn" data-view="storm" data-i18n="navStorm">Storm View</button>
+      <button type="button" class="nav-btn" data-view="volunteer" data-i18n="navVolunteer">Volunteer Console</button>
+      <button type="button" class="nav-btn" data-view="method" data-i18n="navMethod">How It Works &amp; Limits</button>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" id="official-alerts-btn" class="btn-emergency" data-i18n="officialAlertsBtn">
+        Official Alerts &amp; Emergency Numbers
+      </button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-lang="ta">தமிழ்</button>
+      </div>
+    </div>
+  </header>
+
+  <aside class="advisory-banner" aria-label="Advisory Disclaimer">
+    <strong data-i18n="advisoryBannerTitle">Community Sensor Advisory — Not an Official Warning System</strong>
+    <span data-i18n="advisoryBannerBody"></span>
+    <span class="quick-numbers">GCC: <strong>1913</strong> • TNSDMA: <strong>1070</strong> • <strong>112</strong></span>
+  </aside>
+
+  <main id="main-content" tabindex="-1">
+    <!-- MAP VIEW -->
+    <section id="view-map" class="view active" aria-label="Sensor Map">
+      <div class="controls-bar">
+        <label>
+          <span data-i18n="filterWard">Ward</span>
+          <select id="filter-ward"></select>
+        </label>
+        <label>
+          <span data-i18n="filterStatus">Status</span>
+          <select id="filter-status"></select>
+        </label>
+        <label>
+          <span data-i18n="filterStructure">Structure</span>
+          <select id="filter-structure"></select>
+        </label>
+        <div id="summary-pills" class="summary-pills" aria-live="polite"></div>
+      </div>
+
+      <div class="map-layout">
+        <div class="map-stage">
+          <div id="map-container" aria-label="Community drain sensor map"></div>
+          <svg id="offline-map-fallback" class="offline-map" viewBox="0 0 800 520" role="img" aria-label="Community sensor spatial map"></svg>
+          <div class="map-legend" id="map-legend"></div>
+        </div>
+
+        <aside class="site-cards-pane" aria-label="Site Status List">
+          <div id="site-cards-list" class="site-cards-list"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- STORM VIEW -->
+    <section id="view-storm" class="view" hidden aria-label="Storm View">
+      <h2 data-i18n="stormTableTitle">Storm Event Overview</h2>
+      <div tabindex="0" role="region" aria-label="Storm sensor readings table" class="table-wrapper">
+        <table id="storm-table">
+          <thead>
+            <tr>
+              <th scope="col">Site</th>
+              <th scope="col">Status</th>
+              <th scope="col">Level / Capacity</th>
+              <th scope="col">Rate of Rise</th>
+              <th scope="col">Rough TTO</th>
+              <th scope="col">Data Age</th>
+              <th scope="col">Health &amp; Quality</th>
+            </tr>
+          </thead>
+          <tbody id="storm-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VOLUNTEER CONSOLE -->
+    <section id="view-volunteer" class="view" hidden aria-label="Volunteer Console">
+      <div class="safety-box">
+        <strong data-i18n="safetyReminder"></strong>
+      </div>
+      <div class="volunteer-grid">
+        <div class="panel">
+          <h2>Active &amp; Recent Alerts</h2>
+          <div id="volunteer-alerts-list" class="stack"></div>
+        </div>
+        <div class="panel">
+          <h2>Maintenance &amp; Site Controls</h2>
+          <form id="maintenance-form" class="stack-form">
+            <label for="maint-site">Site</label>
+            <select id="maint-site" required></select>
+            <label for="maint-actor">Volunteer / Maintainer Name</label>
+            <input id="maint-actor" type="text" required placeholder="e.g. Karthik (Volunteer-01A)">
+            <label for="maint-action">Action</label>
+            <select id="maint-action">
+              <option value="pre_monsoon_inspection">Pre-monsoon inspection</option>
+              <option value="cleaning_sensor_face">Clean ultrasonic face / clear cobwebs</option>
+              <option value="battery_check">Battery &amp; solar check</option>
+              <option value="calibration_check">Safe-distance staff gauge check</option>
+              <option value="post_storm_check">Post-storm inspection</option>
+            </select>
+            <label for="maint-notes">Notes (daylight, 2-person safe work)</label>
+            <textarea id="maint-notes" rows="3" required></textarea>
+            <button type="submit" class="btn-primary" data-i18n="logMaintenance">Log Maintenance</button>
+          </form>
+          <div id="maint-status" role="status" aria-live="polite"></div>
+          <hr>
+          <h3>Emergency Alert Suspension</h3>
+          <div id="suspend-controls" class="stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW THIS WORKS & LIMITS -->
+    <section id="view-method" class="view" hidden aria-label="Methodology and Limits">
+      <article class="prose-card">
+        <h2 id="method-heading" data-i18n="methodTitle">How It Works &amp; Known Limitations</h2>
+        <p data-i18n="methodIntro"></p>
+        <h3>Known Limitations</h3>
+        <ul>
+          <li>Ultrasonic probes have a 20–25 cm blind zone directly beneath the transducer face.</li>
+          <li>Heavy rain splatter, surface foam, spider webs, or floating debris can scatter echoes; such readings are marked suspect or noisy, never normal.</li>
+          <li>Time-to-overflow is a rough linear extrapolation with uncertainty bounds, shown only when recent data is stable.</li>
+          <li>Stale or offline sensors are always shown greyed-out as <strong>No Recent Data</strong>, never "all clear".</li>
+        </ul>
+        <h3 data-i18n="privacyTitle">Privacy Notice</h3>
+        <p data-i18n="privacyBody"></p>
+        <h3>Open Data Downloads (CC BY 4.0)</h3>
+        <p class="download-links">
+          <a href="/api/v1/public/sites.geojson" target="_blank" rel="noopener">GeoJSON Feed</a> •
+          <a href="/api/v1/public/sites" target="_blank" rel="noopener">JSON Sites API</a>
+        </p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span data-i18n="openDataNote"></span>
+    <span id="footer-verified-date"></span>
+  </footer>
+
+  <!-- SITE DETAIL MODAL -->
+  <dialog id="site-dialog" aria-labelledby="site-dialog-title">
+    <div class="dialog-header">
+      <h1 id="site-dialog-title">Site Details</h1>
+      <button type="button" id="close-site-dialog" class="btn-ghost" data-i18n="close">Close</button>
+    </div>
+    <div id="site-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- OFFICIAL EMERGENCY NUMBERS MODAL -->
+  <dialog id="emergency-dialog" aria-labelledby="emergency-dialog-title">
+    <div class="dialog-header">
+      <h1 id="emergency-dialog-title" data-i18n="officialAlertsBtn">Official Alerts &amp; Emergency Numbers</h1>
+      <button type="button" id="close-emergency-dialog" class="btn-ghost" data-i18n="close">Close</button>
+    </div>
+    <div id="emergency-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
+  <script type="module" src="/dashboard/app.js"></script>
+</body>
+</html>
