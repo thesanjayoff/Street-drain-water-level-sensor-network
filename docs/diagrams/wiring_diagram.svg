@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 520" role="img" aria-label="Neermattam Sensor Node Wiring Diagram">
+  <rect width="920" height="520" fill="#f8fafc"/>
+  <text x="460" y="32" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="bold" fill="#0d2b3e">Neermattam Reference Node Wiring (ESP32-S3 + SX1262 + Ultrasonic + Solar LiFePO4)</text>
+
+  <!-- Solar & Battery -->
+  <rect x="30" y="70" width="210" height="80" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="135" y="102" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#78350f">2 Wp 5V/6V Solar Panel</text>
+  <text x="135" y="124" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#78350f">PTC Fuse + Schottky Diode</text>
+
+  <rect x="30" y="190" width="210" height="100" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="135" y="218" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#14532d">LiFePO4 MPPT Charger + BMS</text>
+  <text x="135" y="238" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#14532d">3.2V 3000mAh Protected Cell</text>
+  <text x="135" y="258" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#14532d">GPIO1 (100k/100k ADC Divider)</text>
+  <text x="135" y="276" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#991b1b">NO MAINS AC WIRING</text>
+
+  <line x1="135" y1="150" x2="135" y2="190" stroke="#d97706" stroke-width="2.5"/>
+
+  <!-- ESP32-S3 -->
+  <rect x="330" y="110" width="250" height="270" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/>
+  <text x="455" y="140" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#0c4a6e">ESP32-S3 MCU</text>
+  <text x="455" y="165" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0c4a6e">3.3V Low-Iq LDO Rail</text>
+  <text x="350" y="195" font-family="monospace" font-size="11" fill="#0f172a">GPIO10..13,14,21,47 -&gt; SX1262 SPI</text>
+  <text x="350" y="220" font-family="monospace" font-size="11" fill="#0f172a">GPIO6  -&gt; Sensor 5V Load Switch</text>
+  <text x="350" y="245" font-family="monospace" font-size="11" fill="#0f172a">GPIO4  -&gt; Ultrasonic TRIG/TX</text>
+  <text x="350" y="270" font-family="monospace" font-size="11" fill="#0f172a">GPIO5  -&gt; Ultrasonic ECHO/RX</text>
+  <text x="350" y="295" font-family="monospace" font-size="11" fill="#0f172a">GPIO17/18 -&gt; BME280 I2C</text>
+  <text x="350" y="320" font-family="monospace" font-size="11" fill="#0f172a">GPIO7  -&gt; Rain Gauge Reed ISR</text>
+  <text x="350" y="345" font-family="monospace" font-size="11" fill="#0f172a">GPIO8  -&gt; Float Switch Alarm</text>
+  <text x="350" y="368" font-family="monospace" font-size="11" fill="#0f172a">GPIO1  -&gt; Battery ADC Sense</text>
+
+  <line x1="240" y1="240" x2="330" y2="240" stroke="#15803d" stroke-width="2.5"/>
+
+  <!-- SX1262 -->
+  <rect x="660" y="70" width="230" height="105" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+  <text x="775" y="100" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#4c1d95">SX1262 LoRa Radio (IN865)</text>
+  <text x="775" y="122" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#4c1d95">865–867 MHz External SMA Whip</text>
+  <text x="775" y="144" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#4c1d95">Never TX without antenna!</text>
+  <line x1="580" y1="190" x2="660" y2="125" stroke="#6d28d9" stroke-width="2"/>
+
+  <!-- Ultrasonic + BME280 -->
+  <rect x="660" y="200" width="230" height="110" rx="8" fill="#cffafe" stroke="#0e7490" stroke-width="2"/>
+  <text x="775" y="228" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#164e63">AJ-SR04M / JSN-SR04T</text>
+  <text x="775" y="250" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#164e63">Waterproof Ultrasonic Probe</text>
+  <text x="775" y="272" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#164e63">+ BME280 Temp/Humidity (I2C)</text>
+  <text x="775" y="294" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#164e63">Gated via P-MOSFET / 5V Boost</text>
+  <line x1="580" y1="255" x2="660" y2="255" stroke="#0e7490" stroke-width="2"/>
+
+  <!-- Optional Rain & Float -->
+  <rect x="660" y="340" width="230" height="100" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+  <text x="775" y="368" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#7f1d1d">Optional Field Inputs</text>
+  <text x="775" y="390" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#7f1d1d">Tipping-Bucket Rain Gauge (0.2mm)</text>
+  <text x="775" y="412" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#7f1d1d">Independent Overflow Float Switch</text>
+  <line x1="580" y1="330" x2="660" y2="385" stroke="#b91c1c" stroke-width="2"/>
+
+  <!-- Enclosure note -->
+  <rect x="30" y="420" width="550" height="70" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="46" y="446" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1e293b">IP65/IP67 Polycarbonate Enclosure Notes:</text>
+  <text x="46" y="468" font-family="sans-serif" font-size="11" fill="#334155">• Bottom-facing PG7/PG9 cable glands + drip loops • Silica gel desiccant + ePTFE vent</text>
+  <text x="46" y="484" font-family="sans-serif" font-size="11" fill="#334155">• Silicone conformal coating on PCB (mask BME280 port, USB &amp; header pins)</text>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 480" role="img" aria-label="Neermattam Ultrasonic Mounting and Clearance Diagram">
+  <rect width="880" height="480" fill="#f8fafc"/>
+  <text x="440" y="30" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#0d2b3e">Overhead Mounting Clearance, Blind Zone &amp; Beam Cone (Safe Above-Drain Access)</text>
+
+  <!-- Street / Bridge Rail -->
+  <rect x="40" y="95" width="220" height="24" fill="#64748b"/>
+  <text x="150" y="84" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1e293b">Bridge Rail / Pole Bracket</text>
+
+  <!-- Cantilever Arm -->
+  <rect x="240" y="95" width="230" height="14" fill="#334155"/>
+  <rect x="260" y="55" width="95" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="307" y="79" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#0c4a6e">IP65 Box</text>
+
+  <!-- Probe -->
+  <rect x="430" y="109" width="32" height="26" rx="4" fill="#0e7490"/>
+  <text x="495" y="122" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0e7490">Ultrasonic Probe (Mounting Height H)</text>
+
+  <!-- Drain Walls & Floor -->
+  <rect x="220" y="135" width="26" height="270" fill="#94a3b8"/>
+  <rect x="650" y="135" width="26" height="270" fill="#94a3b8"/>
+  <rect x="220" y="405" width="456" height="26" fill="#475569"/>
+  <text x="448" y="423" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#fff">Drain / Culvert Floor (0 mm reference)</text>
+
+  <!-- Blind Zone -->
+  <polygon points="446,135 385,205 507,205" fill="rgba(220,38,38,0.22)" stroke="#dc2626" stroke-dasharray="4 3"/>
+  <text x="580" y="182" font-family="sans-serif" font-size="11" font-weight="bold" fill="#b91c1c">22–25 cm Blind Zone (keep above max flood!)</text>
+
+  <!-- Ultrasonic Cone (~50 deg) -->
+  <polygon points="446,135 305,340 587,340" fill="rgba(14,116,144,0.14)" stroke="#0e7490" stroke-dasharray="5 4"/>
+  <text x="446" y="270" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#0c4a6e">~50° Acoustic Beam Cone</text>
+  <text x="446" y="288" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0c4a6e">Keep ≥ 35 cm clear of walls, pipes &amp; ledges</text>
+
+  <!-- Water surface -->
+  <rect x="246" y="340" width="404" height="65" fill="rgba(12,94,134,0.35)"/>
+  <line x1="246" y1="340" x2="650" y2="340" stroke="#0369a1" stroke-width="2.5"/>
+  <text x="448" y="376" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0c4a6e">Water Level = Mounting Height (H) − Distance (D)</text>
+
+  <!-- Safety callout -->
+  <rect x="40" y="440" width="800" height="30" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <text x="440" y="460" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#78350f">SAFETY: Mount &amp; service strictly from pavement/bridge above in daylight (2 people). NEVER enter drains or open manholes.</text>
+</svg>
