@@ -27,6 +27,7 @@ from backend.app.config import (
     settings,
 )
 from backend.app.ingest.service import IngestionService, verify_ingest_signature
+from backend.app.processing.measurement import MeasurementProcessor, summarize_site_health
 from backend.app.seed.demo_data import seed_demo_data
 from backend.app.storage.timeseries import TimeSeriesStore, parse_iso
 
@@ -47,10 +48,12 @@ def build_site_summary(store: TimeSeriesStore, site: dict[str, Any], include_exa
     # Never present a reassuring state for stale or low-quality readings
     effective_state = "no_data"
     if latest and not is_stale:
-        if latest["quality_flag"] in ("stuck", "spoof_suspect", "out_of_range", "blind_zone"):
+        if latest["quality_flag"] in ("stuck", "spoof_suspect", "out_of_range", "blind_zone", "hardware_fault", "spike_suspect"):
             effective_state = "suspect"
         else:
             effective_state = latest["level_state"]
+
+    health_summary = summarize_site_health(store, site["site_id"], now=ref_now)
 
     return {
         "site_id": site["site_id"],
@@ -81,13 +84,15 @@ def build_site_summary(store: TimeSeriesStore, site: dict[str, Any], include_exa
         "effective_state": effective_state,
         "data_age_min": data_age_min,
         "is_stale": is_stale,
+        "health": health_summary,
         "latest": latest,
     }
 
 
 def create_app(db_path: str | None = None, seed_demo: bool | None = None) -> Starlette:
     store = TimeSeriesStore(db_path or settings.db_path)
-    ingest_service = IngestionService(store)
+    processor = MeasurementProcessor(store)
+    ingest_service = IngestionService(store, processor=processor)
 
     should_seed = settings.seed_demo_on_startup if seed_demo is None else seed_demo
     if should_seed:
